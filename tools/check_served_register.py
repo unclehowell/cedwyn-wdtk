@@ -116,6 +116,8 @@ def main():
         warns.append(f"only {with_status} of {len(threads)} threads have wdtk_status; tile comparison skipped")
 
     # 4. Every thread page and JSON loads
+    sums = {"messages": 0, "sent": 0, "received": 0, "attachments": 0}
+    sums_ok = True
     for t in threads:
         slug = t.get("slug", "")
         if not slug:
@@ -133,20 +135,32 @@ def main():
                 fails.append(f"{kind} r/{slug}/ {rel} HTTP {st}")
             elif kind == "json":
                 try:
-                    json.loads(body)
+                    td = json.loads(body)
+                    c = td.get("counts", {})
+                    for k in sums:
+                        if k not in c:
+                            sums_ok = False
+                        else:
+                            sums[k] += int(c[k])
                 except json.JSONDecodeError:
                     fails.append(f"data/{slug}.json is not valid JSON")
+
+    if sums_ok:
+        for k, total in sums.items():
+            if k in stats and stats[k] != total:
+                warns.append(f"stats.{k} is {stats[k]} but the thread JSON counts sum to {total}")
 
     # 5. Count-basis and as-at drift inside stats
     if stats.get("requests") != len(threads):
         fails.append(f"stats.requests is {stats.get('requests')} but there are {len(threads)} threads")
     assessed = stats.get("response_dates_assessed")
     if isinstance(assessed, int) and assessed != len(threads):
-        note = "pending refresh" in html.lower()
-        warns.append(
-            f"response-date gauges use a {assessed}-request basis for {len(threads)} threads"
-            + (" (page discloses this)" if note else " (page does NOT disclose this)")
-        )
+        low = html.lower()
+        disclosed = ("curated" in low and "assessed" in low) or "pending refresh" in low
+        if not disclosed:
+            warns.append(
+                f"response-date gauges use a {assessed}-request basis for {len(threads)} threads (page does NOT disclose this)"
+            )
 
     # 6. Version strings: index.json, footer, stylesheet cache key, repo .version
     foot = re.search(r'v(\d+\.\d+\.\d+)\s*·\s*dashboard', html)
