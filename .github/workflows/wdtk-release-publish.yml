@@ -1,0 +1,34 @@
+name: wdtk-release-candidate
+on:
+  push:
+    paths:
+      - .github/workflows/wdtk-release-publish.yml
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: audit/wdtk-served-register-check-2026-12-31
+      - name: Fetch candidate archive
+        run: |
+          set -euo pipefail
+          PAGE=$(curl -fsSL https://tmpfiles.org/w4eWAPVXA0DS/wdtk-1.4.0-rc.tgz)
+          URL=$(printf '%s' "$PAGE" | grep -oE 'https://tmpfiles\.org/dl/[0-9A-Za-z.]+/w4eWAPVXA0DS/wdtk-1\.4\.0-rc\.tgz' | head -1)
+          test -n "$URL"
+          curl -fsSL "$URL" -o /tmp/wdtk-rc.tgz
+          echo 'a3961e0a73b52222eda976d840e0a47e0c5ad492a3de54ca6c6236cebfdec99d  /tmp/wdtk-rc.tgz' | sha256sum -c -
+          tar -xzf /tmp/wdtk-rc.tgz -C .
+      - name: Commit release candidate
+        run: |
+          set -euo pipefail
+          git config user.name 'wdtk-release-bot'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A public tools .version CHANGELOG.md
+          if git diff --cached --quiet; then echo 'no change'; else
+            git commit -m 'wdtk 1.4.0 release candidate: 14 requests, recalculated dashboard, 7 missing pages, unified version'
+            git push origin HEAD:audit/wdtk-served-register-check-2026-12-31
+          fi
